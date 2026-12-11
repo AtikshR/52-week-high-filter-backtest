@@ -1,0 +1,17 @@
+# Secrets & API keys
+.env
+*.env
+
+# Cached data and outputs you can regenerate
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS / editor clutter
+.DS_Store
+.vscode/
