@@ -1,16 +1,7 @@
-"""Runs the whole study and writes every table and figure for the report.
-
-Day 1: plain EMA 20/50 vs buy-and-hold.
-Day 2: EMA 20/50 with vs without the 52-week-high filter, on 2015-2021 only.
-Day 3: the same fixed rules on 2022-2026 (out-of-sample), plus robustness checks.
-
-Usage:  python src/run_backtest.py
-Output: tables printed + saved to results/, figures saved to figures/.
-"""
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")                       # save figures to files, no windows
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker
 import pandas as pd
@@ -24,7 +15,6 @@ ROOT = Path(__file__).resolve().parent.parent
 FIG_DIR = ROOT / "figures"
 RES_DIR = ROOT / "results"
 
-# Fixed before looking at any results. Do not tune these on the test period.
 CASH = 10_000
 COMMISSION = 0.001
 THRESHOLD = 0.9
@@ -35,14 +25,7 @@ PERIODS = {
 STRATEGIES = {"Buy & Hold": BuyAndHold, "EMA": EmaCross, "EMA + 52wk": EmaCross52wk}
 
 
-# ---------------------------------------------------------------- running
-
 def prepare(ticker, start, end, threshold=THRESHOLD):
-    """Prices for [start, end) with a Near52 column.
-
-    The 52-week high is computed on the full history from 2014 and only then
-    cut to the test window, so the filter is already 'warm' on day one.
-    """
     full = get_prices(ticker, start=HISTORY_START, end=end)
     full["Near52"] = near_52wk_high(full, threshold=threshold)
     return full[full.index >= start]
@@ -66,7 +49,6 @@ def summarise(stats):
 
 
 def run_period(start, end):
-    """One row per (ticker, strategy). Also returns the equity curves."""
     rows, curves = [], {}
     for ticker in TICKERS:
         df = prepare(ticker, start, end)
@@ -78,7 +60,6 @@ def run_period(start, end):
 
 
 def edge(results):
-    """Filter's edge per ticker: (EMA + 52wk) minus plain EMA."""
     wide = results.pivot(index="Ticker", columns="Strategy").loc[TICKERS]
     return pd.DataFrame({
         "Return edge (pp)": wide["Return %"]["EMA + 52wk"] - wide["Return %"]["EMA"],
@@ -89,12 +70,6 @@ def edge(results):
 
 
 def robustness():
-    """Average filter edge across tickers when the fixed choices are changed.
-
-    This is NOT a search for better parameters: the main result stays at
-    threshold 0.9 and EMA 20/50. It only asks whether the conclusion flips
-    when those choices move a little.
-    """
     rows = []
     for threshold in (0.85, 0.90, 0.95):
         for fast, slow in ((10, 30), (20, 50), (50, 200)):
@@ -116,13 +91,10 @@ def robustness():
     return pd.DataFrame(rows)
 
 
-# ---------------------------------------------------------------- figures
-
 COLOURS = {"Buy & Hold": "#9aa0a6", "EMA": "#1f77b4", "EMA + 52wk": "#d62728"}
 
 
 def fig_equity_curves():
-    """Figure 1: equity curves over the full 2015-2026 run, test period shaded."""
     fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharex=True)
     for ax, ticker in zip(axes.flat, TICKERS):
         df = prepare(ticker, "2015-01-01", "2026-12-01")
@@ -144,13 +116,12 @@ def fig_equity_curves():
     fig.suptitle("Figure 1. Buy & hold vs EMA 20/50 vs EMA + 52-week-high filter "
                  "(one continuous run; grey = out-of-sample 2022-2026), 0.1% costs")
     fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig1_equity_curves.png", dpi=150)
+    fig.savefig(FIG_DIR / "fig1_equity_curves.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
 def fig_table(results_by_period):
-    """Figure 2: comparison table, with vs without the filter, both periods."""
-    fig, axes = plt.subplots(len(results_by_period), 1, figsize=(13, 7.5))
+    fig, axes = plt.subplots(len(results_by_period), 1, figsize=(11, 6.2))
     for ax, (period, results) in zip(axes, results_by_period.items()):
         r = results[results["Strategy"] != "Buy & Hold"]
         wide = r.pivot(index="Ticker", columns="Strategy").loc[TICKERS]
@@ -160,12 +131,12 @@ def fig_table(results_by_period):
             for strat in ("EMA", "EMA + 52wk"):
                 cols.append(f"{metric}\n{strat}")
                 cells.append([fmt.format(v) for v in wide[metric][strat]])
-        cells = list(map(list, zip(*cells)))          # columns -> rows
+        cells = list(map(list, zip(*cells)))
         table = ax.table(cellText=cells, rowLabels=TICKERS, colLabels=cols,
                          loc="center", cellLoc="center")
         table.auto_set_font_size(False)
-        table.set_fontsize(9)
-        table.scale(1, 1.6)
+        table.set_fontsize(11)
+        table.scale(1, 1.5)
         for (row, col), cell in table.get_celld().items():
             if row == 0:
                 cell.set_height(0.16)
@@ -174,12 +145,11 @@ def fig_table(results_by_period):
         ax.set_title(period, fontsize=11, pad=4)
     fig.suptitle("Figure 2. EMA 20/50 with vs without the 52-week-high filter (0.1% costs)")
     fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig2_comparison_table.png", dpi=150)
+    fig.savefig(FIG_DIR / "fig2_comparison_table.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
 def fig_edge_bars(edges_by_period):
-    """Figure 3: filter's edge, in-sample vs out-of-sample, per ticker."""
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
     x = range(len(TICKERS))
     width = 0.38
@@ -197,19 +167,18 @@ def fig_edge_bars(edges_by_period):
     fig.suptitle("Figure 3. Does the filter's edge survive out of sample? "
                  "(above 0 = filter helped)")
     fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig3_edge_in_vs_out.png", dpi=150)
+    fig.savefig(FIG_DIR / "fig3_edge_in_vs_out.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
 def fig_signal_logic():
-    """Figure 4: diagram of the signal logic."""
-    fig, ax = plt.subplots(figsize=(11, 4.2))
+    fig, ax = plt.subplots(figsize=(11, 3.2))
     ax.set_xlim(0, 11)
-    ax.set_ylim(0, 4.2)
+    ax.set_ylim(0.35, 3.65)
     ax.axis("off")
 
     def box(x, y, text, colour):
-        ax.text(x, y, text, ha="center", va="center", fontsize=10,
+        ax.text(x, y, text, ha="center", va="center", fontsize=11,
                 bbox=dict(boxstyle="round,pad=0.5", fc=colour, ec="#444444"))
 
     def arrow(x1, y1, x2, y2, label=""):
@@ -234,11 +203,9 @@ def fig_signal_logic():
     ax.text(7.45, 1.9, "no", fontsize=9, color="#444444")
     ax.set_title("Figure 4. Signal logic: trend signal × behavioral (anchoring) condition")
     fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig4_signal_logic.png", dpi=150)
+    fig.savefig(FIG_DIR / "fig4_signal_logic.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
-
-# ---------------------------------------------------------------- main
 
 if __name__ == "__main__":
     FIG_DIR.mkdir(exist_ok=True)
