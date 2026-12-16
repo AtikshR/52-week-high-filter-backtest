@@ -26,3 +26,20 @@ class BuyAndHold(Strategy):
     def next(self):
         if not self.position:     # if we don't own anything yet...
             self.buy()           # ...buy, and never sell
+
+class EmaCross52wk(EmaCross):
+    """EMA 20/50 cross, but a buy is only taken if, on the signal day, the close
+    is near its 52-week high (Near52 == 1, computed in signals.near_52wk_high).
+
+    Exits are unchanged: sell when EMA20 crosses below EMA50.
+    If a cross happens while price is far from its high, that buy is skipped,
+    and the strategy waits for the next cross.
+    The data passed to Backtest must contain a 'Near52' column.
+    """
+
+    def next(self):
+        if crossover(self.fast_ema, self.slow_ema):
+            if self.data.Near52[-1] == 1:
+                self.buy()
+        elif crossover(self.slow_ema, self.fast_ema):
+            self.position.close()
