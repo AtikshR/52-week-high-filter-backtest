@@ -4,6 +4,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import matplotlib.dates
 import pandas as pd
 from backtesting import Backtest
 
@@ -95,31 +96,57 @@ def robustness():
     return pd.DataFrame(rows)
 
 
-COLOURS = {"Buy & Hold": "#9aa0a6", "EMA": "#1f77b4", "EMA + 52wk": "#d62728"}
+FIG_WIDTH = 6.3
+plt.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Inter", "Helvetica", "Arial", "DejaVu Sans"],
+    "font.size": 10.5,
+    "axes.labelsize": 10.5,
+    "xtick.labelsize": 10,
+    "ytick.labelsize": 10,
+    "legend.fontsize": 10.5,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.edgecolor": "#666666",
+    "xtick.color": "#444444",
+    "ytick.color": "#444444",
+})
+
+COLOURS = {"Buy & Hold": "#9aa0a6", "EMA": "#257de0", "EMA + 52wk": "#f47230"}
+LABELS = {"Buy & Hold": "Buy & hold", "EMA": "EMA 20/50",
+          "EMA + 52wk": "EMA 20/50 + 52-week-high filter"}
+PERIOD_COLOURS = ["#00b894", "#6a4ce2"]
 
 
 def fig_equity_curves(curves):
-    fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharex=True)
+    fig, axes = plt.subplots(3, 2, figsize=(FIG_WIDTH, 8.5), sharex=True)
     for ax, ticker in zip(axes.flat, TICKERS):
         for name in STRATEGIES:
             equity = curves[(ticker, name)]
-            ax.plot(equity.index, equity / CASH, label=name,
-                    color=COLOURS[name], linewidth=1.2)
+            ax.plot(equity.index, equity / CASH, label=LABELS[name],
+                    color=COLOURS[name], linewidth=1.5)
         ax.axvspan(pd.Timestamp("2022-01-01"), equity.index[-1],
-                   color="#f2f2f2", zorder=0)
+                   color="#efefef", zorder=0, linewidth=0)
         ax.set_yscale("log")
-        ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=(1, 2, 5)))
+        subs = (1,) if ticker == "NVDA" else (1, 2, 5)
+        ax.yaxis.set_major_locator(matplotlib.ticker.LogLocator(subs=subs))
         ax.yaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
-        ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-        ax.set_title(ticker)
-        ax.grid(alpha=0.3)
-    axes[0, 0].set_ylabel("Growth of $1 (log scale)")
-    axes[1, 0].set_ylabel("Growth of $1 (log scale)")
-    axes[0, 0].legend(loc="upper left", fontsize=9)
-    fig.suptitle("Figure 1. Buy & hold vs EMA 20/50 vs EMA + 52-week-high filter "
-                 "(one continuous run; grey = out-of-sample 2022-2026), 0.1% costs")
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig1_equity_curves.png", dpi=150, bbox_inches="tight")
+        ax.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+        ax.xaxis.set_major_locator(matplotlib.dates.YearLocator(4, month=1, day=1))
+        ax.xaxis.set_major_formatter(matplotlib.dates.DateFormatter("%Y"))
+        ax.tick_params(labelsize=11)
+        ax.text(0.04, 0.95, ticker, transform=ax.transAxes, fontsize=13.5,
+                fontweight="bold", va="top", ha="left")
+        ax.grid(alpha=0.25, linewidth=0.6)
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Growth of $1", fontsize=11.5)
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False,
+               bbox_to_anchor=(0.5, 1.0), fontsize=11, handlelength=1.5,
+               columnspacing=1.1, handletextpad=0.5)
+    fig.tight_layout(rect=(0, 0, 1, 0.965), h_pad=1.6, w_pad=1.2)
+    fig.align_ylabels(axes[:, 0])
+    fig.savefig(FIG_DIR / "fig1_equity_curves.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -138,75 +165,43 @@ def fig_table(results_by_period):
         table = ax.table(cellText=cells, rowLabels=TICKERS, colLabels=cols,
                          loc="center", cellLoc="center")
         table.auto_set_font_size(False)
-        table.set_fontsize(11)
-        table.scale(1, 1.5)
+        table.set_fontsize(12)
+        table.scale(1, 1.6)
         for (row, col), cell in table.get_celld().items():
             if row == 0:
                 cell.set_height(0.16)
                 cell.set_facecolor("#eeeeee")
         ax.axis("off")
-        ax.set_title(period, fontsize=11, pad=4)
-    fig.suptitle("Figure 2. EMA 20/50 with vs without the 52-week-high filter (0.1% costs)")
+        ax.set_title(period, fontsize=12, pad=4)
     fig.tight_layout()
     fig.savefig(FIG_DIR / "fig2_comparison_table.png", dpi=150, bbox_inches="tight")
     plt.close(fig)
 
 
 def fig_edge_bars(edges_by_period):
-    fig, axes = plt.subplots(1, 2, figsize=(13, 4.5))
-    x = range(len(TICKERS))
-    width = 0.38
-    colours = ["#1f77b4", "#ff7f0e"]
+    fig, axes = plt.subplots(1, 2, figsize=(FIG_WIDTH, 2.65), sharey=True)
+    y = range(len(TICKERS))
+    height = 0.38
+    xlabels = {"Sharpe edge": "Change in Sharpe ratio",
+               "Ann. return edge (pp)": "Change in annual return (pp)"}
     for ax, metric in zip(axes, ("Sharpe edge", "Ann. return edge (pp)")):
         for i, (period, e) in enumerate(edges_by_period.items()):
-            ax.bar([p + (i - 0.5) * width for p in x], e[metric], width,
-                   label=period, color=colours[i])
-        ax.axhline(0, color="black", linewidth=0.8)
-        ax.set_xticks(list(x))
-        ax.set_xticklabels(TICKERS)
-        ax.set_title(f"{metric}: EMA + 52wk minus plain EMA")
-        ax.grid(axis="y", alpha=0.3)
-    axes[0].legend()
-    fig.suptitle("Figure 3. Does the filter's edge survive out of sample? "
-                 "(above 0 = filter helped)")
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig3_edge_in_vs_out.png", dpi=150, bbox_inches="tight")
-    plt.close(fig)
-
-
-def fig_signal_logic():
-    fig, ax = plt.subplots(figsize=(11, 3.2))
-    ax.set_xlim(0, 11)
-    ax.set_ylim(0.35, 3.65)
-    ax.axis("off")
-
-    def box(x, y, text, colour):
-        ax.text(x, y, text, ha="center", va="center", fontsize=11,
-                bbox=dict(boxstyle="round,pad=0.5", fc=colour, ec="#444444"))
-
-    def arrow(x1, y1, x2, y2, label=""):
-        ax.annotate("", xy=(x2, y2), xytext=(x1, y1),
-                    arrowprops=dict(arrowstyle="->", color="#444444"))
-        if label:
-            ax.text((x1 + x2) / 2, (y1 + y2) / 2 + 0.15, label, ha="center",
-                    fontsize=9, color="#444444")
-
-    box(1.2, 3.0, "Daily close\n(day t)", "#eeeeee")
-    box(4.0, 3.0, "Trend signal:\nEMA20 crosses\nabove EMA50?", "#d6e6f5")
-    box(7.3, 3.0, "Behavioral condition:\nclose / 52-week high\n≥ 0.9?", "#f8d9d9")
-    box(10.0, 3.0, "BUY at\nnext open\n(day t+1)", "#d9f0d9")
-    box(7.3, 0.9, "Skip this cross\n(stay in cash)", "#eeeeee")
-    box(2.6, 0.9, "Exit rule (unchanged, checked every day):\n"
-                  "EMA20 crosses below EMA50 → SELL at next open", "#d6e6f5")
-
-    arrow(1.95, 3.0, 2.95, 3.0)
-    arrow(5.05, 3.0, 5.95, 3.0, "yes")
-    arrow(8.65, 3.0, 9.3, 3.0, "yes")
-    arrow(7.3, 2.35, 7.3, 1.45)
-    ax.text(7.45, 1.9, "no", fontsize=9, color="#444444")
-    ax.set_title("Figure 4. Signal logic: trend signal × behavioral (anchoring) condition")
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig4_signal_logic.png", dpi=150, bbox_inches="tight")
+            ax.barh([p + (i - 0.5) * height for p in y], e[metric], height * 0.92,
+                    label=period.replace(" 2015-2021", " 2015–21")
+                                .replace(" 2022-2026", " 2022–26"),
+                    color=PERIOD_COLOURS[i])
+        ax.axvline(0, color="#333333", linewidth=0.9)
+        ax.set_yticks(list(y))
+        ax.set_yticklabels(TICKERS)
+        ax.tick_params(axis="y", labelsize=10.5, length=0)
+        ax.set_xlabel(xlabels[metric])
+        ax.grid(axis="x", alpha=0.25, linewidth=0.6)
+    axes[0].invert_yaxis()
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False,
+               bbox_to_anchor=(0.5, 1.02))
+    fig.tight_layout(rect=(0, 0, 1, 0.92))
+    fig.savefig(FIG_DIR / "fig3_edge_in_vs_out.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -244,5 +239,4 @@ if __name__ == "__main__":
     fig_equity_curves(full_curves)
     fig_table(results_by_period)
     fig_edge_bars(edges_by_period)
-    fig_signal_logic()
     print(f"\nFigures saved to {FIG_DIR}")

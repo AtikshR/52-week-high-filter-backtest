@@ -55,4 +55,5 @@ Tables are written to `results/` (in-sample, out-of-sample, full 2015-2026 perio
 1. `fig1_equity_curves.png`: buy & hold vs EMA vs EMA + filter
 2. `fig2_comparison_table.png`: with vs without the filter, both periods
 3. `fig3_edge_in_vs_out.png`: the filter's edge in-sample vs out-of-sample
-4. `fig4_signal_logic.png`: signal logic diagram
+
+The written report is `report/report.pdf`.
