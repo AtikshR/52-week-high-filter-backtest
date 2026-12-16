@@ -7,9 +7,9 @@ daily data, after costs, on data it hasn't seen?
 
 **No.** Taking EMA buys only near the 52-week high lowered the Sharpe ratio on
 5 of 6 tickers in-sample (2015-2021). Out-of-sample (2022-2026) it helped on 3
-and hurt on 3, no better than chance. Trend signals usually fire just after a
-sell-off, when the price is still below its old high, so the filter mostly
-blocks the most profitable re-entries and leaves the strategy in cash.
+and hurt on 3, with no consistent direction. Trend signals often fire soon after a
+sell-off, while the price is still below its old high, so the filter can
+block profitable re-entries after a sell-off and leave the strategy in cash.
 
 ![Filter edge in-sample vs out-of-sample](figures/fig3_edge_in_vs_out.png)
 
