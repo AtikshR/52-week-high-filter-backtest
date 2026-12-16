@@ -1,15 +1,11 @@
 from backtesting import Strategy
 from backtesting.lib import crossover
-from signals import ema
 
 
 class EmaCross(Strategy):
-    fast = 20
-    slow = 50
-
     def init(self):
-        self.fast_ema = self.I(ema, self.data.Close.s, self.fast)
-        self.slow_ema = self.I(ema, self.data.Close.s, self.slow)
+        self.fast_ema = self.I(lambda s: s, self.data.Fast.s)
+        self.slow_ema = self.I(lambda s: s, self.data.Slow.s)
 
     def next(self):
         if crossover(self.fast_ema, self.slow_ema):

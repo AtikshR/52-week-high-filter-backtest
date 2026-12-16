@@ -8,7 +8,7 @@ import pandas as pd
 from backtesting import Backtest
 
 from data import get_prices, TICKERS, HISTORY_START
-from signals import near_52wk_high
+from signals import ema, near_52wk_high
 from strategy import EmaCross, EmaCross52wk, BuyAndHold
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,19 +22,22 @@ PERIODS = {
     "In-sample 2015-2021":     ("2015-01-01", "2022-01-01"),
     "Out-of-sample 2022-2026": ("2022-01-01", "2026-12-01"),
 }
+FULL_PERIOD = ("Full period 2015-2026", ("2015-01-01", "2026-12-01"))
 STRATEGIES = {"Buy & Hold": BuyAndHold, "EMA": EmaCross, "EMA + 52wk": EmaCross52wk}
 
 
-def prepare(ticker, start, end, threshold=THRESHOLD):
+def prepare(ticker, start, end, threshold=THRESHOLD, fast=20, slow=50):
     full = get_prices(ticker, start=HISTORY_START, end=end)
+    full["Fast"] = ema(full["Close"], fast)
+    full["Slow"] = ema(full["Close"], slow)
     full["Near52"] = near_52wk_high(full, threshold=threshold)
     return full[full.index >= start]
 
 
-def backtest(df, strategy, **params):
+def backtest(df, strategy):
     bt = Backtest(df, strategy, cash=CASH, commission=COMMISSION,
                   finalize_trades=True)
-    return bt.run(**params)
+    return bt.run()
 
 
 def summarise(stats):
@@ -76,9 +79,10 @@ def robustness():
             for period, (start, end) in PERIODS.items():
                 sharpe_edges, return_edges = [], []
                 for ticker in TICKERS:
-                    df = prepare(ticker, start, end, threshold=threshold)
-                    plain = backtest(df, EmaCross, fast=fast, slow=slow)
-                    filt = backtest(df, EmaCross52wk, fast=fast, slow=slow)
+                    df = prepare(ticker, start, end, threshold=threshold,
+                                 fast=fast, slow=slow)
+                    plain = backtest(df, EmaCross)
+                    filt = backtest(df, EmaCross52wk)
                     sharpe_edges.append(filt["Sharpe Ratio"] - plain["Sharpe Ratio"])
                     return_edges.append(filt["Return [%]"] - plain["Return [%]"])
                 rows.append({
@@ -94,12 +98,11 @@ def robustness():
 COLOURS = {"Buy & Hold": "#9aa0a6", "EMA": "#1f77b4", "EMA + 52wk": "#d62728"}
 
 
-def fig_equity_curves():
+def fig_equity_curves(curves):
     fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharex=True)
     for ax, ticker in zip(axes.flat, TICKERS):
-        df = prepare(ticker, "2015-01-01", "2026-12-01")
-        for name, strategy in STRATEGIES.items():
-            equity = backtest(df, strategy)["_equity_curve"]["Equity"]
+        for name in STRATEGIES:
+            equity = curves[(ticker, name)]
             ax.plot(equity.index, equity / CASH, label=name,
                     color=COLOURS[name], linewidth=1.2)
         ax.axvspan(pd.Timestamp("2022-01-01"), equity.index[-1],
@@ -227,12 +230,18 @@ if __name__ == "__main__":
         print(f"\nFilter edge ({period}):")
         print(edges_by_period[period].round(3).to_string())
 
+    full_name, (start, end) = FULL_PERIOD
+    full_results, full_curves = run_period(start, end)
+    full_results.round(2).to_csv(RES_DIR / "full_period_results.csv", index=False)
+    print(f"\n=== {full_name} ===")
+    print(full_results.set_index(["Ticker", "Strategy"]).round(2).to_string())
+
     print("\n=== Robustness (mean over 6 tickers; main result = 0.9, 20/50) ===")
     rob = robustness()
     rob.round(3).to_csv(RES_DIR / "robustness.csv", index=False)
     print(rob.round(3).to_string(index=False))
 
-    fig_equity_curves()
+    fig_equity_curves(full_curves)
     fig_table(results_by_period)
     fig_edge_bars(edges_by_period)
     fig_signal_logic()
