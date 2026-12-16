@@ -24,8 +24,8 @@ Sharpe ratio.
   `close / 252-day high >= 0.9`. Exits are unchanged.
 - **Tickers:** SPY, QQQ, DIA, NVDA, XOM, INTC.
 - **Costs:** 0.1% commission per trade, $10,000 starting cash, all-in / all-out.
-- **Periods:** built on 2015-2021 (in-sample), tested once on 2022-2026
-  (out-of-sample). EMAs and the 52-week high are computed on the full history
+- **Periods:** built on 2015-2021 (in-sample), tested on 2022-2026
+  (out-of-sample) without changing the rules. EMAs and the 52-week high are computed on the full history
   from 2014, then cut to each window, so they are warmed up on day one. Threshold 0.9 and EMA 20/50 were fixed before testing.
 - **No look-ahead:** signals use data up to day *t*; trades fill at the open of *t+1*.
 
